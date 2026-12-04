@@ -795,7 +795,7 @@
                   <option value="sigma-adminer">sigma-adminer</option>
                   <option value="sigma-panel">sigma-panel</option>
                 </select>
-                <button class="btn btn-sm" id="btnAutoLog" onclick="toggleAutoLog()">Auto: Off</button>
+                <button class="btn btn-sm btn-soft" id="btnAutoLog" onclick="toggleAutoLog()">Live: 2s</button>
                 <button class="btn btn-sm" onclick="copyText('containerLogsBox', 'Container log disalin.')">Salin</button>
                 <button class="btn btn-primary btn-sm" onclick="loadLogs()">Muat Ulang</button>
               </div>
@@ -1043,7 +1043,7 @@
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== name);
       });
       if (name !== 'logs') stopAutoLog();
-      if (name === 'logs') loadLogs();
+      if (name === 'logs') startAutoLog();
       if (name === 'terminal') setTimeout(() => document.getElementById('termInput').focus(), 50);
       if (name === 'db') loadDb();
       if (name === 'env') loadEnv();
@@ -1251,6 +1251,7 @@
     function applyLogFilter() {
       const q = (document.getElementById('logFilterInput').value || '').trim().toLowerCase();
       const box = document.getElementById('containerLogsBox');
+      const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
       if (!q) {
         box.textContent = rawContainerLogs || '(kosong)';
       } else {
@@ -1260,14 +1261,14 @@
           .join('\n');
         box.textContent = filtered || `(tidak ada baris yang cocok dengan "${q}")`;
       }
-      box.scrollTop = box.scrollHeight;
+      if (wasAtBottom) box.scrollTop = box.scrollHeight;
     }
 
     async function loadLogs() {
       const name = document.getElementById('logContainerSelect').value;
       document.getElementById('logTermTitle').textContent = name;
       const box = document.getElementById('containerLogsBox');
-      if (!autoLogTimer) box.textContent = 'Memuat log...';
+      if (!rawContainerLogs) box.textContent = 'Memuat log...';
       try {
         const data = await api(`/api/container/logs?name=${encodeURIComponent(name)}&tail=200`);
         rawContainerLogs = data.logs || '';
@@ -1278,6 +1279,17 @@
       }
     }
 
+    function startAutoLog() {
+      stopAutoLog();
+      loadLogs();
+      autoLogTimer = setInterval(loadLogs, 2000);
+      const btn = document.getElementById('btnAutoLog');
+      if (btn) {
+        btn.textContent = 'Live: 2s';
+        btn.classList.add('btn-soft');
+      }
+    }
+
     function stopAutoLog() {
       if (autoLogTimer) {
         clearInterval(autoLogTimer);
@@ -1285,21 +1297,14 @@
       }
       const btn = document.getElementById('btnAutoLog');
       if (btn) {
-        btn.textContent = 'Auto: Off';
+        btn.textContent = 'Paused';
         btn.classList.remove('btn-soft');
       }
     }
 
     function toggleAutoLog() {
-      if (autoLogTimer) {
-        stopAutoLog();
-      } else {
-        loadLogs();
-        autoLogTimer = setInterval(loadLogs, 3000);
-        const btn = document.getElementById('btnAutoLog');
-        btn.textContent = 'Auto: 3s';
-        btn.classList.add('btn-soft');
-      }
+      if (autoLogTimer) stopAutoLog();
+      else startAutoLog();
     }
 
     async function loadDb() {
