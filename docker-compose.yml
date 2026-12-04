@@ -1,0 +1,19 @@
+services:
+  sigma-panel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sigma-panel
+    restart: unless-stopped
+    env_file:
+      - ./.env
+    ports:
+      - "5001:5001"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home/owner-server-cctv/SIGMA:/home/owner-server-cctv/SIGMA
+      - /home/owner-server-cctv/mqtt-broker-bundle:/home/owner-server-cctv/mqtt-broker-bundle
+      - sigma_panel_data:/app/data
+
+volumes:
+  sigma_panel_data:
