@@ -609,7 +609,7 @@ const server = http.createServer(async (req, res) => {
           'printf "\\n__SIGMA_EC__:%s\\n" "$__ec"',
         ].join('\n');
         cmd = 'docker';
-        args = ['exec', target, 'sh', '-c', wrapped];
+        args = ['exec', '-t', target, 'sh', '-c', wrapped];
       }
 
       const child = spawn(cmd, args, {
@@ -619,12 +619,14 @@ const server = http.createServer(async (req, res) => {
       });
       activeTermProcs.set(jobId, { child, target, res, killed: false });
 
+      res.socket?.setNoDelay(true);
       res.writeHead(200, {
         'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-cache',
+        'Cache-Control': 'no-cache, no-transform',
         'X-Accel-Buffering': 'no',
         'X-Term-Job-Id': jobId,
       });
+      res.flushHeaders();
 
       const writeChunk = (chunk) => {
         if (!res.writableEnded) res.write(chunk);

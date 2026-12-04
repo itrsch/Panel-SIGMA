@@ -1424,7 +1424,7 @@
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
-          tailBuf += decoder.decode(value, { stream: true });
+          tailBuf += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
           const lines = tailBuf.split('\n');
           tailBuf = lines.pop() ?? '';
           for (const line of lines) {
