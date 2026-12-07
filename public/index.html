@@ -715,7 +715,13 @@
                 </div>
                 <div class="field">
                   <label for="feBranchSelect">Branch Target</label>
-                  <select id="feBranchSelect"></select>
+                  <select id="feBranchSelect" onchange="loadCommits('frontend')"></select>
+                </div>
+                <div class="field">
+                  <label for="feCommitSelect">Commit Target (Rollback)</label>
+                  <select id="feCommitSelect" onchange="updateDeployBtnLabels()">
+                    <option value="">Terbaru (otomatis)</option>
+                  </select>
                 </div>
               </div>
               <div class="actions" style="margin-top:4px;">
@@ -745,7 +751,13 @@
                 </div>
                 <div class="field">
                   <label for="beBranchSelect">Branch Target</label>
-                  <select id="beBranchSelect"></select>
+                  <select id="beBranchSelect" onchange="loadCommits('backend')"></select>
+                </div>
+                <div class="field">
+                  <label for="beCommitSelect">Commit Target (Rollback)</label>
+                  <select id="beCommitSelect" onchange="updateDeployBtnLabels()">
+                    <option value="">Terbaru (otomatis)</option>
+                  </select>
                 </div>
               </div>
               <div class="actions" style="margin-top:4px;">
@@ -1117,6 +1129,7 @@
         feUpd.title = `Commit terbaru di GitHub: ${repos.frontend.remoteCommit} — ${repos.frontend.remoteMessage}`;
       }
       fillSelect(document.getElementById('feBranchSelect'), repos.frontend.branches, repos.frontend.branch);
+      loadCommits('frontend');
 
       document.getElementById('beCurrentBranch').textContent = repos.backend.branch;
       document.getElementById('beCommitHash').textContent = repos.backend.commit || '-';
@@ -1132,6 +1145,7 @@
         beUpd.title = `Commit terbaru di GitHub: ${repos.backend.remoteCommit} — ${repos.backend.remoteMessage}`;
       }
       fillSelect(document.getElementById('beBranchSelect'), repos.backend.branches, repos.backend.branch);
+      loadCommits('backend');
 
       document.getElementById('containerList').innerHTML = containers.map((c) => {
         const isUp = c.state === 'running';
@@ -1243,13 +1257,44 @@
       }
     }
 
+    function updateDeployBtnLabels() {
+      const feC = document.getElementById('feCommitSelect').value;
+      const beC = document.getElementById('beCommitSelect').value;
+      document.getElementById('btnDeployFe').textContent = feC ? `Rollback Frontend (${feC})` : 'Deploy Frontend';
+      document.getElementById('btnDeployBe').textContent = beC ? `Rollback Backend (${beC})` : 'Deploy Backend';
+    }
+
+    async function loadCommits(repo) {
+      const branchSel = document.getElementById(repo === 'frontend' ? 'feBranchSelect' : 'beBranchSelect');
+      const commitSel = document.getElementById(repo === 'frontend' ? 'feCommitSelect' : 'beCommitSelect');
+      const branch = branchSel.value || 'main';
+      const prev = commitSel.value;
+      try {
+        const data = await api(`/api/git/commits?repo=${repo}&branch=${encodeURIComponent(branch)}&limit=20`);
+        commitSel.innerHTML = `<option value="">Terbaru (origin/${branch})</option>`;
+        (data.commits || []).forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = c.hash;
+          const shortMsg = c.message.length > 52 ? c.message.slice(0, 52) + '…' : c.message;
+          opt.textContent = `${c.hash} — ${shortMsg} (${c.relativeDate})`;
+          commitSel.appendChild(opt);
+        });
+        if (prev && Array.from(commitSel.options).some((o) => o.value === prev)) {
+          commitSel.value = prev;
+        }
+        updateDeployBtnLabels();
+      } catch {}
+    }
+
     async function deploy(target) {
       const feBranch = document.getElementById('feBranchSelect').value;
       const beBranch = document.getElementById('beBranchSelect').value;
+      const feCommit = document.getElementById('feCommitSelect').value;
+      const beCommit = document.getElementById('beCommitSelect').value;
       try {
         const { job } = await api('/api/deploy', {
           method: 'POST',
-          body: JSON.stringify({ target, feBranch, beBranch }),
+          body: JSON.stringify({ target, feBranch, beBranch, feCommit, beCommit }),
         });
         toast(`Deploy ${target} dimulai...`, 'info');
         updateJobUI(job);

@@ -47,6 +47,7 @@ const REPOS = {
 
 const COOKIE_NAME = 'sigma_panel_session';
 const BRANCH_RE = /^[a-zA-Z0-9._/-]+$/;
+const COMMIT_RE = /^[0-9a-fA-F]{7,40}$/;
 const activeTermProcs = new Map();
 
 function killProcessGroup(pid, signal) {
@@ -297,35 +298,41 @@ async function getRepoInfo(key) {
   }
 }
 
-async function startDeployJob({ target, feBranch, beBranch }) {
+async function startDeployJob({ target, feBranch, beBranch, feCommit = '', beCommit = '' }) {
   if (currentJob.running) {
     throw new Error('Proses deploy lain sedang berjalan');
   }
 
   const servicesToBuild = [];
+  const feLabel = feCommit ? `${feBranch}@${feCommit.slice(0, 7)}` : feBranch;
+  const beLabel = beCommit ? `${beBranch}@${beCommit.slice(0, 7)}` : beBranch;
   currentJob = {
     running: true,
     id: crypto.randomUUID(),
     target,
-    branch: target === 'all' ? `FE:${feBranch} | BE:${beBranch}` : target === 'frontend' ? feBranch : beBranch,
+    branch: target === 'all' ? `FE:${feLabel} | BE:${beLabel}` : target === 'frontend' ? feLabel : beLabel,
     status: 'running',
     startedAt: new Date().toISOString(),
     finishedAt: null,
-    logs: `[${new Date().toLocaleString('id-ID')}] Memulai CI/CD Deploy (${target})...\n`,
+    logs: `[${new Date().toLocaleString('id-ID')}] Memulai CI/CD Deploy (${target} — ${target === 'all' ? `FE:${feLabel} | BE:${beLabel}` : target === 'frontend' ? feLabel : beLabel})...\n`,
   };
 
   (async () => {
     try {
       if (target === 'frontend' || target === 'all') {
         if (!BRANCH_RE.test(feBranch) || feBranch.includes('..')) throw new Error('Nama branch frontend tidak valid');
+        if (feCommit && !COMMIT_RE.test(feCommit)) throw new Error('Hash commit frontend tidak valid');
         await runStreamed('git', ['fetch', '--all', '--prune'], REPOS.frontend.dir, gitEnv());
-        await runStreamed('git', ['checkout', '-B', feBranch, `origin/${feBranch}`], REPOS.frontend.dir);
+        const feRef = feCommit || `origin/${feBranch}`;
+        await runStreamed('git', ['checkout', '-B', feBranch, feRef], REPOS.frontend.dir);
         servicesToBuild.push('sigma-frontend');
       }
       if (target === 'backend' || target === 'all') {
         if (!BRANCH_RE.test(beBranch) || beBranch.includes('..')) throw new Error('Nama branch backend tidak valid');
+        if (beCommit && !COMMIT_RE.test(beCommit)) throw new Error('Hash commit backend tidak valid');
         await runStreamed('git', ['fetch', '--all', '--prune'], REPOS.backend.dir, gitEnv());
-        await runStreamed('git', ['checkout', '-B', beBranch, `origin/${beBranch}`], REPOS.backend.dir);
+        const beRef = beCommit || `origin/${beBranch}`;
+        await runStreamed('git', ['checkout', '-B', beBranch, beRef], REPOS.backend.dir);
         servicesToBuild.push('sigma-backend');
       }
 
@@ -457,6 +464,37 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === 'GET' && pathname === '/api/git/commits') {
+    const repoKey = url.searchParams.get('repo') || '';
+    const branch = (url.searchParams.get('branch') || 'main').trim();
+    const limit = String(Math.min(50, Math.max(5, Number(url.searchParams.get('limit') || 20))));
+    if (!['frontend', 'backend'].includes(repoKey)) {
+      return sendJson(res, 400, { error: 'Repo harus frontend atau backend' });
+    }
+    if (!BRANCH_RE.test(branch) || branch.includes('..')) {
+      return sendJson(res, 400, { error: 'Nama branch tidak valid' });
+    }
+    try {
+      const repoDir = REPOS[repoKey].dir;
+      let stdout = '';
+      try {
+        ({ stdout } = await runCmd('git', ['log', `origin/${branch}`, '-n', limit, '--format=%h|%s|%an|%ar'], repoDir));
+      } catch {
+        ({ stdout } = await runCmd('git', ['log', branch, '-n', limit, '--format=%h|%s|%an|%ar'], repoDir));
+      }
+      const commits = stdout
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => {
+          const [hash, message, author, relativeDate] = line.split('|');
+          return { hash, message: message || '-', author: author || '-', relativeDate: relativeDate || '' };
+        });
+      return sendJson(res, 200, { repo: repoKey, branch, commits });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
   if (req.method === 'POST' && pathname === '/api/deploy') {
     try {
       const body = await readJsonBody(req);
@@ -466,7 +504,9 @@ const server = http.createServer(async (req, res) => {
       }
       const feBranch = String(body.feBranch || 'main').trim();
       const beBranch = String(body.beBranch || 'main').trim();
-      await startDeployJob({ target, feBranch, beBranch });
+      const feCommit = String(body.feCommit || '').trim();
+      const beCommit = String(body.beCommit || '').trim();
+      await startDeployJob({ target, feBranch, beBranch, feCommit, beCommit });
       return sendJson(res, 200, { ok: true, job: currentJob });
     } catch (err) {
       return sendJson(res, 409, { error: err.message });
