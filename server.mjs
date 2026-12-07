@@ -269,12 +269,27 @@ async function getRepoInfo(key) {
       ),
     );
     const [hash, msg, date] = commit.trim().split('|');
+    const currentBranch = branch.trim();
+    let behindCount = 0;
+    let remoteCommit = hash || '-';
+    let remoteMessage = msg || '-';
+    try {
+      const { stdout: countOut } = await runCmd('git', ['rev-list', '--count', `HEAD..origin/${currentBranch}`], repo.dir);
+      behindCount = Number(countOut.trim()) || 0;
+      const { stdout: rCommit } = await runCmd('git', ['log', '-1', '--format=%h|%s', `origin/${currentBranch}`], repo.dir);
+      const [rHash, rMsg] = rCommit.trim().split('|');
+      if (rHash) remoteCommit = rHash;
+      if (rMsg) remoteMessage = rMsg;
+    } catch {}
     return {
       exists: true,
-      branch: branch.trim(),
+      branch: currentBranch,
       commit: hash || '-',
       message: msg || '-',
       date: date || '-',
+      behindCount,
+      remoteCommit,
+      remoteMessage,
       branches: branches.length ? branches : ['main'],
     };
   } catch (err) {
@@ -673,3 +688,16 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`SIGMA Control Panel listening on 0.0.0.0:${PORT}`);
 });
+
+// Auto-fetch GitHub setiap 60 detik agar update commit terbaru terdeteksi otomatis
+async function autoFetchRepos() {
+  if (currentJob.running || !hasGithubToken()) return;
+  try {
+    await Promise.all([
+      runCmd('git', ['fetch', '--all', '--prune'], REPOS.frontend.dir, gitEnv()),
+      runCmd('git', ['fetch', '--all', '--prune'], REPOS.backend.dir, gitEnv()),
+    ]);
+  } catch {}
+}
+setTimeout(autoFetchRepos, 5000);
+setInterval(autoFetchRepos, 60_000);

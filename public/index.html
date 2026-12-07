@@ -708,6 +708,11 @@
                   <span class="commit-hash" id="feCommitHash">-</span>
                   <span class="commit-msg" id="feCommit">-</span>
                 </div>
+                <div class="commit-box hidden" id="feUpdateWrap" style="background:var(--amber-soft);border-color:rgba(245,158,11,0.28);margin-top:-8px;">
+                  <span class="pill warning" id="feBehindBadge" style="flex-shrink:0;">+0 baru</span>
+                  <span class="commit-hash" id="feRemoteHash">-</span>
+                  <span class="commit-msg" id="feRemoteMsg">-</span>
+                </div>
                 <div class="field">
                   <label for="feBranchSelect">Branch Target</label>
                   <select id="feBranchSelect"></select>
@@ -732,6 +737,11 @@
                 <div class="commit-box" id="beCommitWrap" title="">
                   <span class="commit-hash" id="beCommitHash">-</span>
                   <span class="commit-msg" id="beCommit">-</span>
+                </div>
+                <div class="commit-box hidden" id="beUpdateWrap" style="background:var(--amber-soft);border-color:rgba(245,158,11,0.28);margin-top:-8px;">
+                  <span class="pill warning" id="beBehindBadge" style="flex-shrink:0;">+0 baru</span>
+                  <span class="commit-hash" id="beRemoteHash">-</span>
+                  <span class="commit-msg" id="beRemoteMsg">-</span>
                 </div>
                 <div class="field">
                   <label for="beBranchSelect">Branch Target</label>
@@ -1097,12 +1107,30 @@
       document.getElementById('feCommitHash').textContent = repos.frontend.commit || '-';
       document.getElementById('feCommit').textContent = repos.frontend.message || '-';
       document.getElementById('feCommitWrap').title = `${repos.frontend.commit} — ${repos.frontend.message}`;
+      const feBehind = Number(repos.frontend.behindCount || 0);
+      const feUpd = document.getElementById('feUpdateWrap');
+      feUpd.classList.toggle('hidden', feBehind <= 0);
+      if (feBehind > 0) {
+        document.getElementById('feBehindBadge').textContent = `+${feBehind} baru`;
+        document.getElementById('feRemoteHash').textContent = repos.frontend.remoteCommit || '-';
+        document.getElementById('feRemoteMsg').textContent = repos.frontend.remoteMessage || '-';
+        feUpd.title = `Commit terbaru di GitHub: ${repos.frontend.remoteCommit} — ${repos.frontend.remoteMessage}`;
+      }
       fillSelect(document.getElementById('feBranchSelect'), repos.frontend.branches, repos.frontend.branch);
 
       document.getElementById('beCurrentBranch').textContent = repos.backend.branch;
       document.getElementById('beCommitHash').textContent = repos.backend.commit || '-';
       document.getElementById('beCommit').textContent = repos.backend.message || '-';
       document.getElementById('beCommitWrap').title = `${repos.backend.commit} — ${repos.backend.message}`;
+      const beBehind = Number(repos.backend.behindCount || 0);
+      const beUpd = document.getElementById('beUpdateWrap');
+      beUpd.classList.toggle('hidden', beBehind <= 0);
+      if (beBehind > 0) {
+        document.getElementById('beBehindBadge').textContent = `+${beBehind} baru`;
+        document.getElementById('beRemoteHash').textContent = repos.backend.remoteCommit || '-';
+        document.getElementById('beRemoteMsg').textContent = repos.backend.remoteMessage || '-';
+        beUpd.title = `Commit terbaru di GitHub: ${repos.backend.remoteCommit} — ${repos.backend.remoteMessage}`;
+      }
       fillSelect(document.getElementById('beBranchSelect'), repos.backend.branches, repos.backend.branch);
 
       document.getElementById('containerList').innerHTML = containers.map((c) => {
@@ -1533,6 +1561,9 @@
     });
 
     api('/api/me').then(showApp).catch(showLogin);
+    setInterval(() => {
+      if (!document.getElementById('appView').classList.contains('hidden')) refreshAll();
+    }, 30000);
   </script>
 </body>
 </html>
